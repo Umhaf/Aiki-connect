@@ -1,0 +1,6 @@
+{
+  "name": "AikiConnect",
+  "description": "Find Professionals. Get Work. Grow Together. AikiConnect connects customers in Kano State and across Nigeria with verified skilled professionals, artisans, and freelancers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII user preferences, role, and Kano/Nigeria location stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "provider"] },
+        "language": { "type": "string", "enum": ["en", "ha"] },
+        "state": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "lga": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "role", "language", "state", "lga", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "PII contact details (email, phone, neighborhood) strictly isolated under /users/{userId}/private/info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160, "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+        "phone": { "type": "string", "maxLength": 32, "pattern": "^[+0-9\\s\\-()]*$" },
+        "neighborhood": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "SavedProvider": {
+      "title": "SavedProvider",
+      "description": "Customer bookmarked professional stored under /users/{userId}/saved_providers/{providerId}.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerSlug": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "serviceLga": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "providerSlug", "businessName", "serviceLga", "createdAt"]
+    },
+    "UserJobDraft": {
+      "title": "UserJobDraft",
+      "description": "User-saved job request draft stored under /users/{userId}/job_drafts/{draftId}.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "state": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "lga": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "budgetNgn": { "type": "number" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "categoryId", "state", "lga", "budgetNgn", "description", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "User role, language, and public location preferences owned by userId."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only PII document (docId == 'info') containing email, phone, and neighborhood."
+    },
+    "/users/{userId}/saved_providers/{providerId}": {
+      "schema": { "$ref": "#/entities/SavedProvider" },
+      "description": "User's saved/bookmarked professionals."
+    },
+    "/users/{userId}/job_drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/UserJobDraft" },
+      "description": "User's saved job drafts synced across devices."
+    }
+  }
+}

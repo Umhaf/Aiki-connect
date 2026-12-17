@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Explicit lock on system-only collections (never client-accessible)
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    match /test/{docId} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'us6311749@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Validation Blueprints (Anti-Update-Gap + Strict Schema & Bounds)
+    function isValidUserPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'role', 'language', 'state', 'lga', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'role', 'language', 'state', 'lga', 'bio', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.role is string && data.role in ['customer', 'provider']
+        && data.language is string && data.language in ['en', 'ha']
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && data.lga is string && data.lga.size() >= 2 && data.lga.size() <= 80
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'neighborhood', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32 && data.phone.matches('^[+0-9\\s\\-()]*$')))
+        && (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedProvider(data, userId, providerId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'providerSlug', 'businessName', 'serviceLga', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'providerSlug', 'businessName', 'serviceLga', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.providerId is string && data.providerId == providerId && isValidId(data.providerId)
+        && data.providerSlug is string && data.providerSlug.size() >= 1 && data.providerSlug.size() <= 128 && data.providerSlug.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140
+        && data.serviceLga is string && data.serviceLga.size() >= 1 && data.serviceLga.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJobDraft(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'categoryId', 'state', 'lga', 'budgetNgn', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'categoryId', 'state', 'lga', 'budgetNgn', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.categoryId is string && isValidId(data.categoryId)
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && data.lga is string && data.lga.size() >= 2 && data.lga.size() <= 80
+        && (data.budgetNgn is int || data.budgetNgn is float) && data.budgetNgn >= 0 && data.budgetNgn <= 500000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.status is string && data.status in ['draft', 'published']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (Non-PII preferences; listing restricted to admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPublicProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'language', 'state', 'lga', 'bio', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'language', 'state', 'lga', 'bio', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Isolated PII Subcollection (Strict single-doc owner/admin read only; no collection listing)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'neighborhood', 'updatedAt'])) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'neighborhood', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && docId == 'info' && isAdmin();
+      }
+
+      // Saved Professionals Subcollection (Master Gate + Scoped List)
+      match /saved_providers/{providerId} {
+        allow get: if isValidId(userId) && isValidId(providerId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(providerId)
+          && isOwner(userId)
+          && isValidSavedProvider(incoming(), userId, providerId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(providerId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Job Drafts Subcollection (Master Gate + Action-Based Updates + Terminal Locking)
+      match /job_drafts/{draftId} {
+        allow get: if isValidId(userId) && isValidId(draftId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(draftId)
+          && isOwner(userId)
+          && isValidJobDraft(incoming(), userId)
+          && incoming().status == 'draft'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(draftId)
+          && isValidJobDraft(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(userId) && existing().status == 'draft' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'categoryId', 'state', 'lga', 'budgetNgn', 'description', 'status', 'updatedAt'])) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'categoryId', 'state', 'lga', 'budgetNgn', 'description', 'status', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(draftId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}
