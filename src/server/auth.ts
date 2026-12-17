@@ -5,9 +5,66 @@ import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
 import { adminUsers, customerProfiles, platformSettings, users } from '../db/schema.ts';
 
-// Ephemeral fallback if SESSION_SECRET is unset (never hardcoded)
-const SESSION_KEY = process.env['SESSION_SECRET'] || crypto.randomBytes(32).toString('hex');
+// Derive a stable signing key when SESSION_SECRET is unset using private server secrets
+function resolveSessionKey(): string {
+  const explicit = process.env['SESSION_SECRET']?.trim();
+  if (explicit) return explicit;
+  const seed =
+    process.env['DATABASE_URL']?.trim() ||
+    process.env['SQL_PASSWORD']?.trim() ||
+    process.env['PAYSTACK_SECRET_KEY']?.trim();
+  if (seed) {
+    return crypto.createHmac('sha256', seed).update('aikiconnect-session-v1').digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const SESSION_KEY = resolveSessionKey();
+const SESSION_COOKIE_NAME = 'akc_session';
 const INITIAL_ADMIN_EMAIL = 'us6311749@gmail.com';
+
+export function extractSessionCookie(cookieHeader: string | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const name = part.slice(0, idx).trim();
+    if (name === SESSION_COOKIE_NAME) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return null;
+}
+
+export function setSessionCookie(res: Response, req: Request, token: string): void {
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${60 * 60 * 12}`,
+  ];
+  if (isSecure) attrs.push('Secure');
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+export function clearSessionCookie(res: Response, req: Request): void {
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (isSecure) attrs.push('Secure');
+  res.append('Set-Cookie', attrs.join('; '));
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -180,13 +237,13 @@ export const requireAuth = async (
   next: NextFunction,
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required. Please sign in.' });
-    return;
-  }
-  const token = authHeader.slice('Bearer '.length).trim();
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+  const token = bearerToken || extractSessionCookie(req.headers.cookie) || '';
   if (!token) {
-    res.status(401).json({ error: 'Empty authentication token.' });
+    res.status(401).json({ error: 'Authentication required. Please sign in.' });
     return;
   }
   const user = await resolveUserFromToken(token);
@@ -204,11 +261,13 @@ export const optionalAuth = async (
   next: NextFunction,
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice('Bearer '.length).trim();
-    if (token) {
-      req.authUser = (await resolveUserFromToken(token)) ?? undefined;
-    }
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+  const token = bearerToken || extractSessionCookie(req.headers.cookie) || '';
+  if (token) {
+    req.authUser = (await resolveUserFromToken(token)) ?? undefined;
   }
   next();
 };

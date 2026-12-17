@@ -111,6 +111,10 @@ export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
 
 export const logOut = async () => {
   inMemorySessionToken = null;
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem('akc_dash_section');
+  }
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   await signOut(auth);
 };
 
@@ -129,7 +133,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers });
+  return fetch(input, { credentials: 'same-origin', ...init, headers });
 }
 
 export async function getActiveAuthToken(): Promise<string | null> {

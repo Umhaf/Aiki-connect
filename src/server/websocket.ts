@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { resolveUserFromToken } from './auth.ts';
+import { extractSessionCookie, resolveUserFromToken } from './auth.ts';
 
 interface ClientMeta {
   userId: string;
@@ -31,7 +31,7 @@ export function setupWebSocketServer(server: HttpServer): void {
       clients.delete(ws);
     });
     const url = new URL(req.url || '/ws', 'http://localhost');
-    const token = url.searchParams.get('token');
+    const token = url.searchParams.get('token') || extractSessionCookie(req.headers.cookie);
     let userId = '';
 
     if (token) {

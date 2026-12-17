@@ -40,6 +40,7 @@ import {
 } from './src/db/schema.ts';
 import { ensureSeeded, getPlatformCommissionRate } from './src/db/seed.ts';
 import {
+  clearSessionCookie,
   getAdminPasscodeStatus,
   hashOtp,
   hashPassword,
@@ -47,6 +48,7 @@ import {
   rateLimit,
   requireAdmin,
   requireAuth,
+  setSessionCookie,
   signSessionToken,
   verifyAdminPasscode,
   verifyPassword,
@@ -390,6 +392,7 @@ app.post('/api/auth/register', rateLimit(15, 60_000), async (req, res) => {
     }
 
     const token = signSessionToken(created.id, created.uid);
+    setSessionCookie(res, req, token);
     res.status(201).json({
       token,
       user: {
@@ -436,6 +439,7 @@ app.post('/api/auth/login', rateLimit(20, 60_000), async (req, res) => {
 
     const adminRow = await db.select().from(adminUsers).where(eq(adminUsers.userId, user.id)).limit(1);
     const token = signSessionToken(user.id, user.uid);
+    setSessionCookie(res, req, token);
     res.json({
       token,
       user: {
@@ -453,6 +457,11 @@ app.post('/api/auth/login', rateLimit(20, 60_000), async (req, res) => {
   } catch (err) {
     handleDbError(res, err, 'Login failed. Please try again.');
   }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(res, req);
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/otp/send', rateLimit(8, 60_000), async (req, res) => {

@@ -484,9 +484,15 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
   onResumeDraft,
 }) => {
   const isWorker = user?.role === 'provider';
-  const [section, setSection] = useState<DashSection>(
-    initialSection || (isWorker ? 'worker' : 'discover'),
-  );
+  const [section, setSection] = useState<DashSection>(() => {
+    if (initialSection) return initialSection;
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('akc_dash_section') as DashSection | null;
+      const valid: DashSection[] = ['discover', 'profile', 'jobs', 'bookings', 'messages', 'worker'];
+      if (saved && valid.includes(saved)) return saved;
+    }
+    return isWorker ? 'worker' : 'discover';
+  });
   const [showAlerts, setShowAlerts] = useState(false);
 
   // Customer Discovery filters inside dashboard
@@ -632,6 +638,8 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
       setSection('worker');
     } else if (!isWorker && section === 'worker') {
       setSection('discover');
+    } else if (typeof window !== 'undefined') {
+      window.localStorage.setItem('akc_dash_section', section);
     }
   }, [isWorker, section]);
 
@@ -767,9 +775,12 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
     let active = true;
     (async () => {
       const token = await getActiveAuthToken();
-      if (!token || !active) return;
+      if (!active) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
+      const wsUrl = token
+        ? `${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`
+        : `${proto}//${window.location.host}/ws`;
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -896,6 +907,9 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
     setBannerMsg(null);
     setErrorMsg(null);
     try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('akc_lang', profileForm.language);
+      }
       await authFetch('/api/auth/role-language', {
         method: 'PATCH',
         body: JSON.stringify({

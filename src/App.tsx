@@ -15,7 +15,7 @@ import { MarketplaceHome } from './components/MarketplaceHome.tsx';
 import { TopNavbar } from './components/NavbarAndFooter.tsx';
 import { OfflineIndicator } from './components/PWAControls.tsx';
 import { t, type Lang } from './data/translations.ts';
-import { auth, authFetch, getInMemorySessionToken } from './lib/firebase.ts';
+import { auth, authFetch } from './lib/firebase.ts';
 import {
   canUseFirestore,
   loadUserFirestoreBundle,
@@ -68,7 +68,13 @@ function AppContent() {
   const initial = parsePathToState(window.location.pathname);
   const [view, setView] = useState<AppView>(initial.view);
   const [selectedProviderSlug, setSelectedProviderSlug] = useState<string>(initial.slug || '');
-  const [lang, setLang] = useState<Lang>('en');
+  const [lang, setLang] = useState<Lang>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('akc_lang');
+      if (saved === 'ha' || saved === 'en') return saved;
+    }
+    return 'en';
+  });
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
@@ -178,7 +184,10 @@ function AppContent() {
     const bundle = await loadUserFirestoreBundle(currentUser);
     if (bundle) {
       setFirestoreBundle(bundle);
-      setLang(bundle.language);
+      if (typeof window !== 'undefined' && !window.localStorage.getItem('akc_lang')) {
+        setLang(bundle.language);
+        window.localStorage.setItem('akc_lang', bundle.language);
+      }
       setSavedIds((prev) => {
         const merged = new Set([...prev, ...bundle.savedProviders.map((sp) => sp.providerId)]);
         return Array.from(merged);
@@ -189,15 +198,10 @@ function AppContent() {
   const refreshCurrentUser = useCallback(async () => {
     try {
       await auth.authStateReady();
-      if (!auth.currentUser && !getInMemorySessionToken()) {
-        setUser(null);
-        setSavedIds([]);
-        setFirestoreBundle(null);
-        return;
-      }
       const resp = await authFetch('/api/auth/me');
       if (!resp.ok) {
         setUser(null);
+        setSavedIds([]);
         setFirestoreBundle(null);
         return;
       }
@@ -207,8 +211,21 @@ function AppContent() {
       };
       setUser(data.user);
       setSavedIds(data.savedProviderIds || []);
-      if (data.user.language === 'ha' || data.user.language === 'en') {
+      const storedLang =
+        typeof window !== 'undefined' ? window.localStorage.getItem('akc_lang') : null;
+      if (storedLang === 'ha' || storedLang === 'en') {
+        setLang(storedLang);
+        if (data.user.language !== storedLang) {
+          void authFetch('/api/auth/role-language', {
+            method: 'PATCH',
+            body: JSON.stringify({ language: storedLang }),
+          });
+        }
+      } else if (data.user.language === 'ha' || data.user.language === 'en') {
         setLang(data.user.language);
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('akc_lang', data.user.language);
+        }
       }
       await refreshFirestoreBundle(data.user);
     } catch (err) {
@@ -254,6 +271,9 @@ function AppContent() {
   const handleToggleLang = async () => {
     const nextLang: Lang = lang === 'en' ? 'ha' : 'en';
     setLang(nextLang);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('akc_lang', nextLang);
+    }
     if (user) {
       await authFetch('/api/auth/role-language', {
         method: 'PATCH',
