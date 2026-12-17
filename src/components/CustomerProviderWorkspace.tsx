@@ -76,6 +76,7 @@ interface WorkspaceProps {
   initialSection?: DashSection | null;
   initialConvId?: string | null;
   onClearNavigationOverrides?: () => void;
+  onSectionChange?: (section: DashSection) => void;
   onNavigate: (view: AppView, slug?: string) => void;
   onToggleSave: (providerId: string) => void;
   onOpenAuth: () => void;
@@ -474,6 +475,7 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
   initialSection,
   initialConvId,
   onClearNavigationOverrides,
+  onSectionChange,
   onNavigate,
   onToggleSave,
   onOpenAuth,
@@ -638,10 +640,13 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
       setSection('worker');
     } else if (!isWorker && section === 'worker') {
       setSection('discover');
-    } else if (typeof window !== 'undefined') {
-      window.localStorage.setItem('akc_dash_section', section);
+    } else {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('akc_dash_section', section);
+      }
+      onSectionChange?.(section);
     }
-  }, [isWorker, section]);
+  }, [isWorker, section, onSectionChange]);
 
   useEffect(() => {
     if (firestoreBundle) {
@@ -1567,27 +1572,17 @@ export const CustomerProviderWorkspace: React.FC<WorkspaceProps> = ({
       {section === 'discover' && !isWorker && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#102B50]">
-                  {lang === 'ha'
-                    ? 'Zabi Aiki Ko Kamfani Daga Hoton Aikin Su'
-                    : 'Choose a Service or Company by Their Work Cover Photo'}
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {lang === 'ha'
-                    ? 'Danna kowane kamfani domin duba bayanan su, hotunan aiki, da inda zaka musu magana kai tsaye.'
-                    : 'Select any company to inspect their sample work, Naira pricing, and message them directly.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('post-job')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#F28C28] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97719] whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {lang === 'ha' ? 'Bada Sabon Aiki' : 'Post Custom Request'}
-              </button>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#102B50]">
+                {lang === 'ha'
+                  ? 'Zabi Aiki Ko Kamfani Daga Hoton Aikin Su'
+                  : 'Choose a Service or Company by Their Work Cover Photo'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {lang === 'ha'
+                  ? 'Danna kowane kamfani domin duba bayanan su, hotunan aiki, da inda zaka musu magana kai tsaye.'
+                  : 'Select any company to inspect their sample work, Naira pricing, and message them directly.'}
+              </p>
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -40,20 +40,21 @@ if (typeof window !== 'undefined') {
 }
 
 function parsePathToState(pathname: string): { view: AppView; slug?: string } {
-  if (pathname.startsWith('/professionals/')) {
-    return { view: 'provider-detail', slug: pathname.replace('/professionals/', '').split('/')[0] };
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/professionals/')) {
+    return { view: 'provider-detail', slug: clean.replace('/professionals/', '').split('/')[0] };
   }
-  if (pathname === '/professionals') return { view: 'browse' };
-  if (pathname === '/categories') return { view: 'categories' };
-  if (pathname === '/post-job') return { view: 'post-job' };
-  if (pathname === '/pricing') return { view: 'pricing' };
-  if (pathname === '/how-it-works') return { view: 'how-it-works' };
-  if (pathname === '/about') return { view: 'about' };
-  if (pathname === '/contact') return { view: 'contact' };
-  if (pathname === '/help') return { view: 'help' };
-  if (pathname === '/privacy') return { view: 'privacy' };
-  if (pathname === '/terms') return { view: 'terms' };
-  if (pathname === '/dashboard') return { view: 'dashboard' };
+  if (clean === '/professionals') return { view: 'browse' };
+  if (clean === '/categories') return { view: 'categories' };
+  if (clean === '/post-job') return { view: 'post-job' };
+  if (clean === '/pricing') return { view: 'pricing' };
+  if (clean === '/how-it-works') return { view: 'how-it-works' };
+  if (clean === '/about') return { view: 'about' };
+  if (clean === '/contact') return { view: 'contact' };
+  if (clean === '/help') return { view: 'help' };
+  if (clean === '/privacy') return { view: 'privacy' };
+  if (clean === '/terms') return { view: 'terms' };
+  if (clean === '/dashboard') return { view: 'dashboard' };
   return { view: 'home' };
 }
 
@@ -95,6 +96,14 @@ function AppContent() {
   const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login');
   const [authInitialRole, setAuthInitialRole] = useState<'customer' | 'provider'>('customer');
   const [dashSectionOverride, setDashSectionOverride] = useState<DashSection | null>(null);
+  const [activeDashSection, setActiveDashSection] = useState<DashSection>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('akc_dash_section') as DashSection | null;
+      const valid: DashSection[] = ['discover', 'profile', 'jobs', 'bookings', 'messages', 'worker'];
+      if (saved && valid.includes(saved)) return saved;
+    }
+    return 'discover';
+  });
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [paymentBanner, setPaymentBanner] = useState<string | null>(null);
 
@@ -395,9 +404,10 @@ function AppContent() {
           icon: Wrench,
           action: () => {
             setDashSectionOverride('worker');
+            setActiveDashSection('worker');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride !== 'messages' && dashSectionOverride !== 'profile',
+          active: view === 'dashboard' && activeDashSection !== 'messages' && activeDashSection !== 'profile',
         },
         {
           key: 'inbox',
@@ -405,9 +415,10 @@ function AppContent() {
           icon: MessageSquare,
           action: () => {
             setDashSectionOverride('messages');
+            setActiveDashSection('messages');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride === 'messages',
+          active: view === 'dashboard' && activeDashSection === 'messages',
         },
         {
           key: 'pricing',
@@ -422,9 +433,10 @@ function AppContent() {
           icon: User,
           action: () => {
             setDashSectionOverride('profile');
+            setActiveDashSection('profile');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride === 'profile',
+          active: view === 'dashboard' && activeDashSection === 'profile',
         },
       ]
     : [
@@ -434,9 +446,10 @@ function AppContent() {
           icon: Search,
           action: () => {
             setDashSectionOverride('discover');
+            setActiveDashSection('discover');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride !== 'messages' && dashSectionOverride !== 'profile',
+          active: view === 'dashboard' && activeDashSection !== 'messages' && activeDashSection !== 'profile',
         },
         {
           key: 'inbox',
@@ -444,9 +457,10 @@ function AppContent() {
           icon: MessageSquare,
           action: () => {
             setDashSectionOverride('messages');
+            setActiveDashSection('messages');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride === 'messages',
+          active: view === 'dashboard' && activeDashSection === 'messages',
         },
         {
           key: 'post-job',
@@ -461,9 +475,10 @@ function AppContent() {
           icon: User,
           action: () => {
             setDashSectionOverride('profile');
+            setActiveDashSection('profile');
             navigate('dashboard');
           },
-          active: view === 'dashboard' && dashSectionOverride === 'profile',
+          active: view === 'dashboard' && activeDashSection === 'profile',
         },
       ];
 
@@ -643,6 +658,7 @@ function AppContent() {
               setDashSectionOverride(null);
               setActiveConvId(null);
             }}
+            onSectionChange={setActiveDashSection}
             onNavigate={(v, slug) => navigate(v, slug)}
             onToggleSave={handleToggleSave}
             onOpenAuth={() => openAuth('login', 'customer')}
@@ -688,12 +704,12 @@ function AppContent() {
               key={item.key}
               type="button"
               onClick={item.action}
-              className={`flex flex-col items-center gap-0.5 ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 ${
                 item.active ? 'text-[#F28C28]' : 'text-slate-600'
               }`}
             >
-              <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="max-w-full truncate text-center leading-tight">{item.label}</span>
             </button>
           );
         })}
