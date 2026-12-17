@@ -14,10 +14,11 @@ export const PWAInstallButton: React.FC<{ lang: Lang }> = ({ lang }) => {
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-1.5 rounded-xl bg-[#F28C28] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d97719] whitespace-nowrap"
+        aria-label={lang === 'ha' ? 'Saka App' : 'Install App'}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-[#F28C28] px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97719] whitespace-nowrap"
       >
         <Download className="h-3.5 w-3.5" />
-        <span>{lang === 'ha' ? 'Saka App' : 'Install App'}</span>
+        <span className="hidden sm:inline">{lang === 'ha' ? 'Saka App' : 'Install App'}</span>
       </button>
     );
   }

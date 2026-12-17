@@ -448,7 +448,7 @@ function AppContent() {
       ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#102B50]">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F8FAFC] text-[#102B50]">
       <TopNavbar
         lang={lang}
         activeView={view}
@@ -470,7 +470,7 @@ function AppContent() {
       )}
 
       {loadError && (
-        <div className="mx-auto mt-4 max-w-4xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mx-3 sm:mx-auto mt-4 max-w-4xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {loadError}
         </div>
       )}
