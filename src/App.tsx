@@ -190,17 +190,21 @@ function AppContent() {
       setFirestoreBundle(null);
       return;
     }
-    const bundle = await loadUserFirestoreBundle(currentUser);
-    if (bundle) {
-      setFirestoreBundle(bundle);
-      if (typeof window !== 'undefined' && !window.localStorage.getItem('akc_lang')) {
-        setLang(bundle.language);
-        window.localStorage.setItem('akc_lang', bundle.language);
+    try {
+      const bundle = await loadUserFirestoreBundle(currentUser);
+      if (bundle) {
+        setFirestoreBundle(bundle);
+        if (typeof window !== 'undefined' && !window.localStorage.getItem('akc_lang')) {
+          setLang(bundle.language);
+          window.localStorage.setItem('akc_lang', bundle.language);
+        }
+        setSavedIds((prev) => {
+          const merged = new Set([...prev, ...bundle.savedProviders.map((sp) => sp.providerId)]);
+          return Array.from(merged);
+        });
       }
-      setSavedIds((prev) => {
-        const merged = new Set([...prev, ...bundle.savedProviders.map((sp) => sp.providerId)]);
-        return Array.from(merged);
-      });
+    } catch {
+      setFirestoreBundle(null);
     }
   }, []);
 

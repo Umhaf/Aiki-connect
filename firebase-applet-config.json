@@ -3,6 +3,7 @@
   "appId": "1:726105664196:web:6c09343cdcab513344b791",
   "apiKey": "AIzaSyDbvrtxfqKFivvKCXlMIXfX1OBGaL5I6ic",
   "authDomain": "aiki-connect-c334f.firebaseapp.com",
+  "databaseURL": "https://aiki-connect-c334f-default-rtdb.europe-west1.firebasedatabase.app",
   "firestoreDatabaseId": "(default)",
   "storageBucket": "aiki-connect-c334f.firebasestorage.app",
   "messagingSenderId": "726105664196",
