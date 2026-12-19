@@ -65,8 +65,54 @@ function viewToPath(view: AppView, slug?: string): string {
   return `/${view}`;
 }
 
+const BOOTSTRAP_CACHE_KEY = 'akc_bootstrap_cache_v1';
+
+interface BootstrapCachePayload {
+  categories: Category[];
+  subcategories: Subcategory[];
+  plans: SubscriptionPlan[];
+  banks: NigerianBankOption[];
+  featuredProviders: ProviderCard[];
+}
+
+function readBootstrapCache(): BootstrapCachePayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BootstrapCachePayload>;
+    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.featuredProviders)) {
+      return null;
+    }
+    return {
+      categories: parsed.categories,
+      subcategories: Array.isArray(parsed.subcategories) ? parsed.subcategories : [],
+      plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+      banks: Array.isArray(parsed.banks) ? parsed.banks : [],
+      featuredProviders: parsed.featuredProviders,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 20000): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return (await resp.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function AppContent() {
   const initial = parsePathToState(window.location.pathname);
+  const cachedBoot = readBootstrapCache();
   const [view, setView] = useState<AppView>(initial.view);
   const [selectedProviderSlug, setSelectedProviderSlug] = useState<string>(initial.slug || '');
   const [lang, setLang] = useState<Lang>(() => {
@@ -77,12 +123,14 @@ function AppContent() {
     return 'en';
   });
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
-  const [banks, setBanks] = useState<NigerianBankOption[]>([]);
-  const [featuredProviders, setFeaturedProviders] = useState<ProviderCard[]>([]);
-  const [loadingBootstrap, setLoadingBootstrap] = useState(true);
+  const [categories, setCategories] = useState<Category[]>(() => cachedBoot?.categories || []);
+  const [subcategories, setSubcategories] = useState<Subcategory[]>(() => cachedBoot?.subcategories || []);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(() => cachedBoot?.plans || []);
+  const [banks, setBanks] = useState<NigerianBankOption[]>(() => cachedBoot?.banks || []);
+  const [featuredProviders, setFeaturedProviders] = useState<ProviderCard[]>(
+    () => cachedBoot?.featuredProviders || [],
+  );
+  const [loadingBootstrap, setLoadingBootstrap] = useState(() => !cachedBoot);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [searchInit, setSearchInit] = useState({ q: '', category: 'all', lga: 'all' });
@@ -158,30 +206,54 @@ function AppContent() {
   const loadBootstrap = useCallback(async () => {
     setLoadingBootstrap(true);
     setLoadError(null);
-    try {
-      const [bootResp, provResp] = await Promise.all([
-        fetch('/api/marketplace/bootstrap'),
-        fetch('/api/providers'),
-      ]);
-      if (!bootResp.ok || !provResp.ok) {
-        throw new Error('Failed to load marketplace data.');
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const [bootData, provData] = await Promise.all([
+          fetchJsonWithTimeout<{
+            categories: Category[];
+            subcategories: Subcategory[];
+            subscriptionPlans: SubscriptionPlan[];
+            banks?: NigerianBankOption[];
+          }>('/api/marketplace/bootstrap', 20000),
+          fetchJsonWithTimeout<{ providers: ProviderCard[] }>('/api/providers', 20000),
+        ]);
+        const nextBanks = bootData.banks || [];
+        setCategories(bootData.categories);
+        setSubcategories(bootData.subcategories);
+        setPlans(bootData.subscriptionPlans);
+        setBanks(nextBanks);
+        setFeaturedProviders(provData.providers);
+        setLoadError(null);
+        setLoadingBootstrap(false);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              BOOTSTRAP_CACHE_KEY,
+              JSON.stringify({
+                categories: bootData.categories,
+                subcategories: bootData.subcategories,
+                plans: bootData.subscriptionPlans,
+                banks: nextBanks,
+                featuredProviders: provData.providers,
+              }),
+            );
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2500));
+          continue;
+        }
+        setLoadError(
+          window.localStorage.getItem('akc_lang') === 'ha'
+            ? 'Server yana daukar lokaci ko babu layi. Danna "Sake Gwadawa" bayan dan lokaci.'
+            : 'Unable to reach AikiConnect services right now (server may be waking up).',
+        );
+        setLoadingBootstrap(false);
       }
-      const bootData = (await bootResp.json()) as {
-        categories: Category[];
-        subcategories: Subcategory[];
-        subscriptionPlans: SubscriptionPlan[];
-        banks?: NigerianBankOption[];
-      };
-      const provData = (await provResp.json()) as { providers: ProviderCard[] };
-      setCategories(bootData.categories);
-      setSubcategories(bootData.subcategories);
-      setPlans(bootData.subscriptionPlans);
-      setBanks(bootData.banks || []);
-      setFeaturedProviders(provData.providers);
-    } catch {
-      setLoadError('Unable to reach AikiConnect services. Please refresh.');
-    } finally {
-      setLoadingBootstrap(false);
     }
   }, []);
 
@@ -509,18 +581,25 @@ function AppContent() {
       )}
 
       {loadError && (
-        <div className="mx-3 sm:mx-auto mt-4 max-w-4xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {loadError}
+        <div className="mx-3 sm:mx-auto mt-4 flex max-w-4xl items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadBootstrap()}
+            className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+          >
+            {lang === 'ha' ? 'Sake Gwadawa' : 'Retry'}
+          </button>
         </div>
       )}
 
       <main className="flex-1 pb-20 md:pb-8">
-        {loadingBootstrap ? (
+        {loadingBootstrap && view !== 'home' && categories.length === 0 ? (
           <div className="mx-auto max-w-5xl px-4 py-8 space-y-5">
-            <div className="h-56 animate-pulse rounded-3xl bg-slate-200" />
+            <div className="h-44 animate-pulse rounded-3xl bg-slate-200" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="h-36 animate-pulse rounded-2xl bg-slate-200" />
-              <div className="h-36 animate-pulse rounded-2xl bg-slate-200" />
+              <div className="h-32 animate-pulse rounded-2xl bg-slate-200" />
+              <div className="h-32 animate-pulse rounded-2xl bg-slate-200" />
             </div>
           </div>
         ) : view === 'home' ? (
@@ -530,6 +609,7 @@ function AppContent() {
             providers={featuredProviders}
             isSignedIn={Boolean(user)}
             userRole={user?.role}
+            loading={loadingBootstrap}
             onSearchSubmit={(q, lga) => {
               setSearchInit({ q, category: 'all', lga });
               navigate('browse');

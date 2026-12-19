@@ -32,6 +32,7 @@ interface MarketplaceHomeProps {
   onOpenAuth: (initialTab?: 'login' | 'register', initialRole?: 'customer' | 'provider') => void;
   isSignedIn: boolean;
   userRole?: string;
+  loading?: boolean;
 }
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -208,6 +209,7 @@ export const MarketplaceHome: React.FC<MarketplaceHomeProps> = ({
   onOpenAuth,
   isSignedIn,
   userRole,
+  loading = false,
 }) => {
   const [searchText, setSearchText] = useState('');
   const [selectedLga, setSelectedLga] = useState('all');
@@ -345,14 +347,21 @@ export const MarketplaceHome: React.FC<MarketplaceHomeProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {providers.slice(0, 6).map((prov) => (
-            <ProviderServiceCoverCard
-              key={prov.id}
-              prov={prov}
-              lang={lang}
-              onSelect={onSelectProvider}
-            />
-          ))}
+          {loading && providers.length === 0
+            ? [0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
+                />
+              ))
+            : providers.slice(0, 6).map((prov) => (
+                <ProviderServiceCoverCard
+                  key={prov.id}
+                  prov={prov}
+                  lang={lang}
+                  onSelect={onSelectProvider}
+                />
+              ))}
         </div>
       </section>
 
@@ -372,38 +381,45 @@ export const MarketplaceHome: React.FC<MarketplaceHomeProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {categories.map((cat) => {
-            const IconComp = ICON_MAP[cat.iconName] || Briefcase;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => onSelectCategory(cat.slug)}
-                className="group flex items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-[#102B50]"
-              >
-                <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F1F4F8] flex items-center justify-center text-[#102B50]">
-                  {cat.imageUrl ? (
-                    <img
-                      src={cat.imageUrl}
-                      alt={lang === 'ha' ? cat.nameHa : cat.nameEn}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <IconComp className="h-5 w-5" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-display text-sm font-bold text-[#102B50] truncate group-hover:text-[#F28C28]">
-                    {lang === 'ha' ? cat.nameHa : cat.nameEn}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
-                    {lang === 'ha' ? cat.descriptionHa : cat.descriptionEn}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
+          {loading && categories.length === 0
+            ? [0, 1, 2, 3, 4, 5].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-20 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
+                />
+              ))
+            : categories.map((cat) => {
+                const IconComp = ICON_MAP[cat.iconName] || Briefcase;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => onSelectCategory(cat.slug)}
+                    className="group flex items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-[#102B50]"
+                  >
+                    <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F1F4F8] flex items-center justify-center text-[#102B50]">
+                      {cat.imageUrl ? (
+                        <img
+                          src={cat.imageUrl}
+                          alt={lang === 'ha' ? cat.nameHa : cat.nameEn}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <IconComp className="h-5 w-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-bold text-[#102B50] truncate group-hover:text-[#F28C28]">
+                        {lang === 'ha' ? cat.nameHa : cat.nameEn}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                        {lang === 'ha' ? cat.descriptionHa : cat.descriptionEn}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
         </div>
       </section>
 
